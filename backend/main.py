@@ -107,23 +107,23 @@ def safe_error_message(error: Exception, user_message: str = "An error occurred"
     Return safe error message for API responses.
     In debug mode, returns full error details.
     In production, returns generic message and logs full details server-side.
-    
+
     Args:
         error: The caught exception
         user_message: User-friendly message to show in production
-    
+
     Returns:
         Safe error message string
     """
     error_details = f"{type(error).__name__}: {str(error)}"
-    
+
     # Always log the full error server-side
     print(f"⚠️  [ERROR] {error_details}")
-    
+
     # In debug mode, return detailed error to help with development
     if config.get('server', {}).get('debug', False):
         return error_details
-    
+
     # In production, return generic message (full details already logged)
     return user_message
 
@@ -207,10 +207,10 @@ async def http_exception_handler(request: Request, exc: HTTPException):
                 status_code=401,
                 content={"detail": exc.detail}
             )
-        
+
         # For page requests, redirect to login
         return RedirectResponse(url='/login', status_code=303)
-    
+
     # For all other HTTP exceptions, return default JSON response
     return JSONResponse(
         status_code=exc.status_code,
@@ -231,7 +231,7 @@ async def require_auth(request: Request):
     """Dependency to require authentication on protected routes"""
     if not auth_enabled():
         return  # Auth disabled, allow all
-    
+
     if not request.session.get('authenticated'):
         # Always raise exception - route handlers will catch and redirect as needed
         raise HTTPException(status_code=401, detail="Not authenticated")
@@ -242,7 +242,7 @@ def verify_password(password: str) -> bool:
     password_hash = config.get('authentication', {}).get('password_hash', '')
     if not password_hash:
         return False
-    
+
     try:
         return bcrypt.checkpw(password.encode('utf-8'), password_hash.encode('utf-8'))
     except Exception as e:
@@ -259,18 +259,18 @@ async def login_page(request: Request, error: str = None):
     """Serve the login page"""
     if not auth_enabled():
         return RedirectResponse(url="/", status_code=303)
-    
+
     # If already authenticated, redirect to home
     if request.session.get('authenticated'):
         return RedirectResponse(url="/", status_code=303)
-    
+
     # Serve login page
     login_path = static_path / "login.html"
     async with aiofiles.open(login_path, 'r', encoding='utf-8') as f:
         content = await f.read()
-    
+
     # No server-side manipulation needed - frontend handles error display via URL params
-    
+
     return content
 
 
@@ -279,13 +279,13 @@ async def login(request: Request, password: str = Form(...)):
     """Handle login form submission"""
     if not auth_enabled():
         return RedirectResponse(url="/", status_code=303)
-    
+
     # Verify password
     if verify_password(password):
         # Session regeneration: Clear old session to prevent session fixation attacks
         # This forces the creation of a new session ID after successful authentication
         request.session.clear()
-        
+
         # Set authenticated flag in the NEW session
         request.session['authenticated'] = True
         return RedirectResponse(url="/", status_code=303)
@@ -520,10 +520,10 @@ async def get_theme(theme_id: str):
     """Get CSS for a specific theme"""
     themes_dir = Path(__file__).parent.parent / "themes"
     css = get_theme_css(str(themes_dir), theme_id)
-    
+
     if not css:
         raise HTTPException(status_code=404, detail="Theme not found")
-    
+
     return {"css": css, "theme_id": theme_id}
 
 
@@ -534,7 +534,7 @@ async def get_available_locales():
     import json
     locales_dir = Path(__file__).parent.parent / "locales"
     locales = []
-    
+
     if locales_dir.exists():
         for file in sorted(locales_dir.glob("*.json")):
             try:
@@ -549,7 +549,7 @@ async def get_available_locales():
             except (json.JSONDecodeError, IOError):
                 # Skip invalid locale files
                 continue
-    
+
     return {"locales": locales}
 
 
@@ -559,10 +559,10 @@ async def get_locale(locale_code: str):
     import json
     locales_dir = Path(__file__).parent.parent / "locales"
     locale_file = locales_dir / f"{locale_code}.json"
-    
+
     if not locale_file.exists():
         raise HTTPException(status_code=404, detail="Locale not found")
-    
+
     try:
         with open(locale_file, 'r', encoding='utf-8') as f:
             translations = json.load(f)
@@ -579,12 +579,12 @@ async def create_new_folder(request: Request, data: dict):
         folder_path = data.get('path', '')
         if not folder_path:
             raise HTTPException(status_code=400, detail="Folder path required")
-        
+
         success = create_folder(config['storage']['notes_dir'], folder_path)
-        
+
         if not success:
             raise HTTPException(status_code=500, detail="Failed to create folder")
-        
+
         return {
             "success": True,
             "path": folder_path,
@@ -604,20 +604,20 @@ async def get_image(image_path: str):
     try:
         notes_dir = config['storage']['notes_dir']
         full_path = Path(notes_dir) / image_path
-        
+
         # Security: Validate path is within notes directory
         if not validate_path_security(notes_dir, full_path):
             raise HTTPException(status_code=403, detail="Access denied")
-        
+
         # Check file exists and is an image
         if not full_path.exists() or not full_path.is_file():
             raise HTTPException(status_code=404, detail="Image not found")
-        
+
         # Validate it's an image file
         allowed_extensions = {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
         if full_path.suffix.lower() not in allowed_extensions:
             raise HTTPException(status_code=400, detail="Not an image file")
-        
+
         # Return the file
         return FileResponse(full_path)
     except HTTPException:
@@ -637,19 +637,19 @@ async def upload_image(request: Request, file: UploadFile = File(...), note_path
         # Validate file type
         allowed_types = {'image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'}
         allowed_extensions = {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
-        
+
         # Get file extension
         file_ext = Path(file.filename).suffix.lower() if file.filename else ''
-        
+
         if file.content_type not in allowed_types and file_ext not in allowed_extensions:
             raise HTTPException(
                 status_code=400,
                 detail=f"Invalid file type. Allowed: jpg, jpeg, png, gif, webp. Got: {file.content_type}"
             )
-        
+
         # Read file data
         file_data = await file.read()
-        
+
         # Validate file size (10MB max)
         max_size = 10 * 1024 * 1024  # 10MB in bytes
         if len(file_data) > max_size:
@@ -657,7 +657,7 @@ async def upload_image(request: Request, file: UploadFile = File(...), note_path
                 status_code=400,
                 detail=f"File too large. Maximum size: 10MB. Uploaded: {len(file_data) / 1024 / 1024:.2f}MB"
             )
-        
+
         # Save the image
         image_path = save_uploaded_image(
             config['storage']['notes_dir'],
@@ -665,17 +665,17 @@ async def upload_image(request: Request, file: UploadFile = File(...), note_path
             file.filename,
             file_data
         )
-        
+
         if not image_path:
             raise HTTPException(status_code=500, detail="Failed to save image")
-        
+
         return {
             "success": True,
             "path": image_path,
             "filename": Path(image_path).name,
             "message": "Image uploaded successfully"
         }
-        
+
     except HTTPException:
         raise
     except Exception as e:
@@ -689,18 +689,18 @@ async def move_note_endpoint(request: Request, data: dict):
     try:
         old_path = data.get('oldPath', '')
         new_path = data.get('newPath', '')
-        
+
         if not old_path or not new_path:
             raise HTTPException(status_code=400, detail="Both oldPath and newPath required")
-        
+
         success, error_msg = move_note(config['storage']['notes_dir'], old_path, new_path)
-        
+
         if not success:
             raise HTTPException(status_code=400, detail=error_msg or "Failed to move note")
-        
+
         # Run plugin hooks
         plugin_manager.run_hook('on_note_save', note_path=new_path, content='')
-        
+
         return {
             "success": True,
             "oldPath": old_path,
@@ -720,15 +720,15 @@ async def move_folder_endpoint(request: Request, data: dict):
     try:
         old_path = data.get('oldPath', '')
         new_path = data.get('newPath', '')
-        
+
         if not old_path or not new_path:
             raise HTTPException(status_code=400, detail="Both oldPath and newPath required")
-        
+
         success, error_msg = move_folder(config['storage']['notes_dir'], old_path, new_path)
-        
+
         if not success:
             raise HTTPException(status_code=400, detail=error_msg or "Failed to move folder")
-        
+
         return {
             "success": True,
             "oldPath": old_path,
@@ -748,15 +748,15 @@ async def rename_folder_endpoint(request: Request, data: dict):
     try:
         old_path = data.get('oldPath', '')
         new_path = data.get('newPath', '')
-        
+
         if not old_path or not new_path:
             raise HTTPException(status_code=400, detail="Both oldPath and newPath required")
-        
+
         success, error_msg = rename_folder(config['storage']['notes_dir'], old_path, new_path)
-        
+
         if not success:
             raise HTTPException(status_code=400, detail=error_msg or "Failed to rename folder")
-        
+
         return {
             "success": True,
             "oldPath": old_path,
@@ -776,12 +776,12 @@ async def delete_folder_endpoint(request: Request, folder_path: str):
     try:
         if not folder_path:
             raise HTTPException(status_code=400, detail="Folder path required")
-        
+
         success = delete_folder(config['storage']['notes_dir'], folder_path)
-        
+
         if not success:
             raise HTTPException(status_code=500, detail="Failed to delete folder")
-        
+
         return {
             "success": True,
             "path": folder_path,
@@ -799,7 +799,7 @@ async def delete_folder_endpoint(request: Request, folder_path: str):
 async def list_tags():
     """
     Get all tags used across all notes with their counts.
-    
+
     Returns:
         Dictionary mapping tag names to note counts
     """
@@ -814,10 +814,10 @@ async def list_tags():
 async def get_notes_by_tag_endpoint(tag_name: str):
     """
     Get all notes that have a specific tag.
-    
+
     Args:
         tag_name: The tag to filter by (case-insensitive)
-        
+
     Returns:
         List of notes matching the tag
     """
@@ -839,7 +839,7 @@ async def get_notes_by_tag_endpoint(tag_name: str):
 async def list_templates(request: Request):
     """
     List all available templates from _templates folder.
-    
+
     Returns:
         List of template metadata
     """
@@ -855,19 +855,19 @@ async def list_templates(request: Request):
 async def get_template(request: Request, template_name: str):
     """
     Get content of a specific template.
-    
+
     Args:
         template_name: Name of the template (without .md extension)
-        
+
     Returns:
         Template name and content
     """
     try:
         content = get_template_content(config['storage']['notes_dir'], template_name)
-        
+
         if content is None:
             raise HTTPException(status_code=404, detail="Template not found")
-        
+
         return {
             "name": template_name,
             "content": content
@@ -883,47 +883,47 @@ async def get_template(request: Request, template_name: str):
 async def create_note_from_template(request: Request, data: dict):
     """
     Create a new note from a template with placeholder replacement.
-    
+
     Args:
         data: Dictionary containing templateName and notePath
-        
+
     Returns:
         Success status, path, and created content
     """
     try:
         template_name = data.get('templateName', '')
         note_path = data.get('notePath', '')
-        
+
         if not template_name or not note_path:
             raise HTTPException(status_code=400, detail="Template name and note path required")
-        
+
         # Get template content
         template_content = get_template_content(config['storage']['notes_dir'], template_name)
-        
+
         if template_content is None:
             raise HTTPException(status_code=404, detail="Template not found")
-        
+
         # Apply placeholder replacements
         final_content = apply_template_placeholders(template_content, note_path)
-        
+
         # Run on_note_create hook BEFORE saving (allows plugins to modify initial content)
         final_content = plugin_manager.run_hook_with_return(
             'on_note_create',
             note_path=note_path,
             initial_content=final_content
         )
-        
+
         # Run on_note_save hook (can transform content, e.g., encrypt)
         transformed_content = plugin_manager.run_hook('on_note_save', note_path=note_path, content=final_content)
         if transformed_content is None:
             transformed_content = final_content
-        
+
         # Save the note with the (potentially modified/transformed) content
         success = save_note(config['storage']['notes_dir'], note_path, transformed_content)
-        
+
         if not success:
             raise HTTPException(status_code=500, detail="Failed to create note from template")
-        
+
         return {
             "success": True,
             "path": note_path,
@@ -956,12 +956,12 @@ async def get_note(note_path: str):
         content = get_note_content(config['storage']['notes_dir'], note_path)
         if content is None:
             raise HTTPException(status_code=404, detail="Note not found")
-        
+
         # Run on_note_load hook (can transform content, e.g., decrypt)
         transformed_content = plugin_manager.run_hook('on_note_load', note_path=note_path, content=content)
         if transformed_content is not None:
             content = transformed_content
-        
+
         return {
             "path": note_path,
             "content": content,
@@ -979,11 +979,11 @@ async def create_or_update_note(request: Request, note_path: str, content: dict)
     """Create or update a note"""
     try:
         note_content = content.get('content', '')
-        
+
         # Check if this is a new note (doesn't exist yet)
         existing_content = get_note_content(config['storage']['notes_dir'], note_path)
         is_new_note = existing_content is None
-        
+
         # If creating a new note, run on_note_create hook to allow plugins to modify initial content
         if is_new_note:
             note_content = plugin_manager.run_hook_with_return(
@@ -991,17 +991,17 @@ async def create_or_update_note(request: Request, note_path: str, content: dict)
                 note_path=note_path,
                 initial_content=note_content
             )
-        
+
         # Run on_note_save hook (can transform content, e.g., encrypt)
         transformed_content = plugin_manager.run_hook('on_note_save', note_path=note_path, content=note_content)
         if transformed_content is None:
             transformed_content = note_content
-        
+
         success = save_note(config['storage']['notes_dir'], note_path, transformed_content)
-        
+
         if not success:
             raise HTTPException(status_code=500, detail="Failed to save note")
-        
+
         return {
             "success": True,
             "path": note_path,
@@ -1020,13 +1020,13 @@ async def remove_note(request: Request, note_path: str):
     """Delete a note"""
     try:
         success = delete_note(config['storage']['notes_dir'], note_path)
-        
+
         if not success:
             raise HTTPException(status_code=404, detail="Note not found")
-        
+
         # Run plugin hooks
         plugin_manager.run_hook('on_note_delete', note_path=note_path)
-        
+
         return {
             "success": True,
             "message": "Note deleted successfully"
@@ -1043,12 +1043,12 @@ async def search(q: str):
     try:
         if not config['search']['enabled']:
             raise HTTPException(status_code=403, detail="Search is disabled")
-        
+
         results = search_notes(config['storage']['notes_dir'], q)
-        
+
         # Run plugin hooks
         plugin_manager.run_hook('on_search', query=q, results=results)
-        
+
         return {"results": results, "query": q}
     except HTTPException:
         raise
@@ -1065,99 +1065,103 @@ async def get_graph():
         notes = get_all_notes(config['storage']['notes_dir'])
         nodes = []
         edges = []
-        
+
         # Build set of valid note names/paths for matching
         note_paths = set()
         note_paths_lower = {}  # Map lowercase path -> actual path for case-insensitive matching
         note_names = {}  # Map name -> path for quick lookup
-        
+
         for note in notes:
             if note.get('type') == 'note':
                 note_paths.add(note['path'])
-                note_paths.add(note['path'].replace('.md', ''))
+                note_paths.add(note['path'].replace('.md', ''))  # TODO .txt
                 # Store lowercase path -> actual path mapping for case-insensitive matching
                 note_paths_lower[note['path'].lower()] = note['path']
                 note_paths_lower[note['path'].replace('.md', '').lower()] = note['path']
                 # Store name -> path mapping (without extension)
-                name = note['name'].replace('.md', '')
+                name = note['name'].replace('.md', '')  # TODO .txt
                 note_names[name.lower()] = note['path']
                 note_names[note['name'].lower()] = note['path']
-        
+
         # Build graph structure with link detection
         for note in notes:
             if note.get('type') == 'note':
                 nodes.append({
                     "id": note['path'],
-                    "label": note['name'].replace('.md', '')
+                    "label": note['name'].replace('.md', '')  # TODO .txt
                 })
-                
+
                 # Read note content to find links
                 content = get_note_content(config['storage']['notes_dir'], note['path'])
                 if content:
                     # Find wikilinks: [[target]] or [[target|display]]
                     wikilinks = re.findall(r'\[\[([^\]|]+)(?:\|[^\]]+)?\]\]', content)
-                    
+
                     # Find standard markdown internal links: [text](path) - any local path (not http/https)
                     # Match links that don't start with http://, https://, mailto:, #, etc.
                     markdown_links = re.findall(r'\[([^\]]+)\]\((?!https?://|mailto:|#|data:)([^\)]+)\)', content)
-                    
+
                     # Process wikilinks
                     for target in wikilinks:
                         target = target.strip()
                         target_lower = target.lower()
-                        
+
                         # Try to match target to an existing note
                         target_path = None
-                        
+
                         # 1. Exact path match
                         if target in note_paths:
-                            target_path = target if target.endswith('.md') else target + '.md'
+                            target_path = target if target.endswith('.md') or target.endswith('.txt') else target + '.md'
                         # 2. Path with .md extension
                         elif target + '.md' in note_paths:
                             target_path = target + '.md'
+                        # 2.b Path with .txt extension
+                        elif target + '.txt' in note_paths:
+                            target_path = target + '.txt'
                         # 3. Case-insensitive path match (e.g., [[Folder/Note]] -> folder/note.md)
                         elif target_lower in note_paths_lower:
                             target_path = note_paths_lower[target_lower]
+                        # TODO .txt?
                         elif target_lower + '.md' in note_paths_lower:
                             target_path = note_paths_lower[target_lower + '.md']
                         # 4. Just note name (case-insensitive)
                         elif target_lower in note_names:
                             target_path = note_names[target_lower]
-                        
+
                         if target_path and target_path != note['path']:
                             edges.append({
                                 "source": note['path'],
                                 "target": target_path,
                                 "type": "wikilink"
                             })
-                    
+
                     # Process markdown links
                     for _, link_path in markdown_links:
                         # Skip anchor-only links and external protocols
                         if not link_path or link_path.startswith('#'):
                             continue
-                            
+
                         # Remove anchor part if present (e.g., "note.md#section" -> "note.md")
                         link_path = link_path.split('#')[0]
                         if not link_path:
                             continue
-                        
+
                         # Normalize path: remove ./ prefix, handle URL encoding
                         link_path = urllib.parse.unquote(link_path)
                         if link_path.startswith('./'):
                             link_path = link_path[2:]
-                        
+
                         # Add .md extension if not present and doesn't have other extension
-                        link_path_with_md = link_path if link_path.endswith('.md') else link_path + '.md'
+                        link_path_with_md = link_path if link_path.endswith('.md') or link_path.endswith('.txt') else link_path + '.md'
                         link_path_lower = link_path.lower()
                         link_path_with_md_lower = link_path_with_md.lower()
-                        
+
                         # Try to match target to an existing note
                         target_path = None
-                        
+
                         # 1. Exact path match (with or without .md)
                         if link_path in note_paths:
-                            target_path = link_path if link_path.endswith('.md') else link_path + '.md'
+                            target_path = link_path if link_path.endswith('.md') or link_path.endswith('.txt') else link_path + '.md'
                         elif link_path_with_md in note_paths:
                             target_path = link_path_with_md
                         # 2. Case-insensitive path match
@@ -1170,21 +1174,21 @@ async def get_graph():
                             # Extract just the filename
                             filename = link_path.split('/')[-1]
                             filename_lower = filename.lower()
-                            filename_with_md = filename if filename.endswith('.md') else filename + '.md'
+                            filename_with_md = filename if filename.endswith('.md') or filename.endswith('.txt') else filename + '.md'
                             filename_with_md_lower = filename_with_md.lower()
-                            
+
                             if filename_lower in note_names:
                                 target_path = note_names[filename_lower]
                             elif filename_with_md_lower in note_names:
                                 target_path = note_names[filename_with_md_lower]
-                        
+
                         if target_path and target_path != note['path']:
                             edges.append({
                                 "source": note['path'],
                                 "target": target_path,
                                 "type": "markdown"
                             })
-        
+
         # Remove duplicate edges
         seen = set()
         unique_edges = []
@@ -1193,7 +1197,7 @@ async def get_graph():
             if key not in seen:
                 seen.add(key)
                 unique_edges.append(edge)
-        
+
         return {"nodes": nodes, "edges": unique_edges}
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_message(e, "Failed to generate graph data"))
@@ -1212,7 +1216,7 @@ async def calculate_note_stats(content: str):
         plugin = plugin_manager.plugins.get('note_stats')
         if not plugin or not plugin.enabled:
             return {"enabled": False, "stats": None}
-        
+
         stats = plugin.calculate_stats(content)
         return {"enabled": True, "stats": stats}
     except Exception as e:
@@ -1229,7 +1233,7 @@ async def toggle_plugin(request: Request, plugin_name: str, enabled: dict):
             plugin_manager.enable_plugin(plugin_name)
         else:
             plugin_manager.disable_plugin(plugin_name)
-        
+
         return {
             "success": True,
             "plugin": plugin_name,
@@ -1260,7 +1264,7 @@ async def catch_all(full_path: str, request: Request):
     # Skip if it's an API route or static file (shouldn't reach here, but just in case)
     if full_path.startswith('api/') or full_path.startswith('static/'):
         raise HTTPException(status_code=404, detail="Not found")
-    
+
     # Serve index.html for all other routes
     index_path = static_path / "index.html"
     async with aiofiles.open(index_path, 'r', encoding='utf-8') as f:
